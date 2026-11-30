@@ -179,9 +179,17 @@ const handleSubmit = async () => {
 
   try {
     if (isEditing.value) {
+      const payload = {
+        firstName: form.value.firstName,
+        lastName: form.value.lastName,
+        email: form.value.email,
+        group: form.value.group,
+        memberStatus: form.value.memberStatus,
+        ticketNumber: form.value.ticketNumber
+      }
       const res = await axios.put(
         `${API_URL}/api/admin/users/${form.value._id}`,
-        form.value,
+        payload,
         headersWithCheck()
       )
       const idx = users.value.findIndex((u) => u._id === form.value._id)
@@ -213,4 +221,228 @@ const handleDelete = async (user) => {
   try {
     await axios.delete(`${API_URL}/api/admin/users/${user._id}`, authHeaders())
     users.value = users.value.filter((u) => u._id !== user._id)
-    alertMsg.value =
+    alertMsg.value = `Deleted ${user.email}.`
+  } catch (err) {
+    errorMsg.value = err.response?.data?.message || 'Delete failed.'
+  }
+}
+
+onMounted(loadUsers)
+onBeforeUnmount(stopCameraScanner)
+</script>
+
+<template>
+  <div class="container py-4">
+    <!-- Top Header -->
+    <div class="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2">
+      <div>
+        <h3 class="mb-0">Admin - User Management</h3>
+        <small class="text-muted">Manage users, roles, groups, member status, and ticket numbers</small>
+      </div>
+      <div class="d-flex gap-2">
+        <button class="btn btn-outline-secondary btn-sm" @click="auth.setPage('home')">
+          Back to Home
+        </button>
+        <button class="btn btn-primary btn-sm" @click="startCreate">
+          + Add User
+        </button>
+      </div>
+    </div>
+
+    <!-- Alerts -->
+    <div v-if="alertMsg" class="alert alert-success py-2">{{ alertMsg }}</div>
+    <div v-if="errorMsg" class="alert alert-danger py-2">{{ errorMsg }}</div>
+
+    <!-- Create / Edit Form -->
+    <div v-if="showForm" class="card mb-4">
+      <div class="card-header d-flex justify-content-between align-items-center">
+        <strong>{{ isEditing ? 'Edit User' : 'Add New User' }}</strong>
+        <button type="button" class="btn-close" @click="closeForm"></button>
+      </div>
+      <div class="card-body">
+        <form @submit.prevent="handleSubmit" class="row g-3">
+          <div class="col-md-6">
+            <label class="form-label">First Name</label>
+            <input v-model="form.firstName" type="text" class="form-control" required />
+          </div>
+          <div class="col-md-6">
+            <label class="form-label">Last Name</label>
+            <input v-model="form.lastName" type="text" class="form-control" required />
+          </div>
+          <div :class="isEditing ? 'col-md-12' : 'col-md-6'">
+            <label class="form-label">Email</label>
+            <input v-model="form.email" type="email" class="form-control" required />
+          </div>
+          <div v-if="!isEditing" class="col-md-6">
+            <label class="form-label">
+              Password <small class="text-muted">(required)</small>
+            </label>
+            <input
+              v-model="form.password"
+              type="password"
+              class="form-control"
+              required
+            />
+          </div>
+          <div v-if="!isEditing" :class="isEditing ? 'col-md-4' : 'col-md-3'">
+            <label class="form-label">Role</label>
+            <select v-model="form.userType" class="form-select">
+              <option value="user">user</option>
+              <option value="admin">admin</option>
+            </select>
+          </div>
+          <div :class="isEditing ? 'col-md-4' : 'col-md-3'">
+            <label class="form-label">Group</label>
+            <select v-model="form.group" class="form-select">
+              <option value="">-- None --</option>
+              <option value="Red">Red</option>
+              <option value="Yellow">Yellow</option>
+              <option value="Red Guest">Red Guest</option>
+              <option value="Yellow Guest">Yellow Guest</option>
+            </select>
+          </div>
+          <div :class="isEditing ? 'col-md-4' : 'col-md-3'">
+            <label class="form-label">Member Status</label>
+            <select v-model="form.memberStatus" class="form-select">
+              <option value="inactive">inactive</option>
+              <option value="active">active</option>
+            </select>
+          </div>
+          <div :class="isEditing ? 'col-md-4' : 'col-md-3'">
+            <label class="form-label">Ticket Number</label>
+            <div class="input-group">
+              <input
+                ref="ticketInputRef"
+                v-model="form.ticketNumber"
+                type="text"
+                class="form-control"
+                placeholder="Leave blank or scan"
+                @keydown.enter.prevent="onTicketEnter"
+              />
+              <button
+                type="button"
+                class="btn btn-outline-secondary"
+                title="Focus input for handheld barcode scanner"
+                @click="focusGunScanner"
+              >
+                Gun
+              </button>
+              <button
+                type="button"
+                class="btn btn-outline-primary"
+                title="Scan barcode using camera"
+                @click="toggleCameraScanner"
+              >
+                {{ isCameraOpen ? 'Stop' : 'Camera' }}
+              </button>
+            </div>
+
+            <div v-if="scannerMessage" class="form-text text-success">{{ scannerMessage }}</div>
+            <div v-if="scanError" class="form-text text-danger">{{ scanError }}</div>
+
+            <div v-if="isCameraOpen" class="mt-2 border rounded p-2 bg-light">
+              <video ref="videoRef" class="w-100 rounded" style="max-height: 200px; object-fit: cover;"></video>
+              <div class="d-flex justify-content-between align-items-center mt-2">
+                <small class="text-muted">Hold barcode or QR code in view</small>
+                <button type="button" class="btn btn-sm btn-outline-danger" @click="stopCameraScanner">
+                  Close
+                </button>
+              </div>
+            </div>
+          </div>
+          <div class="col-12 d-flex justify-content-end gap-2">
+            <button type="button" class="btn btn-outline-secondary" @click="closeForm">
+              Cancel
+            </button>
+            <button type="submit" class="btn btn-success" :disabled="saving">
+              {{ saving ? 'Saving...' : isEditing ? 'Save Changes' : 'Create User' }}
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <!-- Search & Filter -->
+    <div class="row g-2 mb-3">
+      <div class="col-md-8">
+        <input
+          v-model="search"
+          type="text"
+          class="form-control"
+          placeholder="Search by name, email, group, or ticket number..."
+        />
+      </div>
+      <div class="col-md-4">
+        <select v-model="statusFilter" class="form-select">
+          <option value="all">All Statuses</option>
+          <option value="active">Active</option>
+          <option value="inactive">Inactive</option>
+        </select>
+      </div>
+    </div>
+
+    <!-- Users Table -->
+    <div class="table-responsive">
+      <table class="table table-bordered table-hover align-middle">
+        <thead>
+          <tr>
+            <th>Name</th>
+            <th>Email</th>
+            <th>Role</th>
+            <th>Group</th>
+            <th>Status</th>
+            <th>Ticket #</th>
+            <th class="text-end">Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr v-if="loading">
+            <td colspan="7" class="text-center py-4 text-muted">Loading users...</td>
+          </tr>
+          <tr v-else-if="filteredUsers.length === 0">
+            <td colspan="7" class="text-center py-4 text-muted">No users found.</td>
+          </tr>
+          <tr v-for="u in filteredUsers" :key="u._id">
+            <td>{{ u.firstName }} {{ u.lastName }}</td>
+            <td>{{ u.email }}</td>
+            <td>
+              <span :class="['badge', u.userType === 'admin' ? 'bg-warning text-dark' : 'bg-secondary']">
+                {{ u.userType }}
+              </span>
+            </td>
+            <td>
+              <span
+                v-if="u.group"
+                :class="[
+                  'badge',
+                  u.group.startsWith('Red') ? 'bg-danger' : 'bg-warning text-dark'
+                ]"
+              >
+                {{ u.group }}
+              </span>
+              <span v-else class="text-muted">-</span>
+            </td>
+            <td>
+              <span :class="['badge', u.memberStatus === 'active' ? 'bg-success' : 'bg-danger']">
+                {{ u.memberStatus }}
+              </span>
+            </td>
+            <td>{{ u.ticketNumber || '-' }}</td>
+            <td class="text-end">
+              <button class="btn btn-sm btn-outline-primary me-2" @click="startEdit(u)">
+                Edit
+              </button>
+              <button
+                class="btn btn-sm btn-outline-danger"
+                :disabled="u._id === auth.user?._id"
+                @click="handleDelete(u)"
+              >
+                Delete
+              </button>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</template>
