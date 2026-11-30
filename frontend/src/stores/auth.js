@@ -18,6 +18,7 @@ export const useAuthStore = defineStore('auth', {
 
   getters: {
     isAuthenticated: (state) => Boolean(state.token && state.user),
+    isAdmin: (state) => (state.user?.userType || '').toLowerCase() === 'admin',
     fullName: (state) => {
       if (!state.user) return 'Guest Fan'
       return `${state.user.firstName || ''} ${state.user.lastName || ''}`.trim() || 'KpopCebu Member'
@@ -52,9 +53,10 @@ export const useAuthStore = defineStore('auth', {
     },
 
     setPage(targetPage) {
+      const safePage = targetPage === 'admin' && !this.isAdmin ? 'home' : targetPage
       this.isLoading = true
       setTimeout(() => {
-        this.currentPage = targetPage
+        this.currentPage = safePage
         this.isLoading = false
       }, 600)
     },
