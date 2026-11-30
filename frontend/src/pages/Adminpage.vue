@@ -1,6 +1,7 @@
 <script setup>
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed, nextTick, onMounted, onBeforeUnmount } from 'vue'
 import axios from 'axios'
+import { BrowserMultiFormatReader } from '@zxing/browser'
 import { useAuthStore } from '../stores/auth'
 
 const auth = useAuthStore()
@@ -13,6 +14,15 @@ const search = ref('')
 const statusFilter = ref('all')
 const alertMsg = ref('')
 const errorMsg = ref('')
+
+// Barcode & camera scanner state
+const ticketInputRef = ref(null)
+const videoRef = ref(null)
+const isCameraOpen = ref(false)
+const scannerMessage = ref('')
+const scanError = ref('')
+let codeReader = null
+let controls = null
 
 const showForm = ref(false)
 const isEditing = ref(false)
@@ -41,6 +51,70 @@ const filteredUsers = computed(() => {
   })
 })
 
+const stopCameraScanner = () => {
+  if (controls) {
+    controls.stop()
+    controls = null
+  }
+  codeReader = null
+  isCameraOpen.value = false
+}
+
+const closeForm = () => {
+  stopCameraScanner()
+  scannerMessage.value = ''
+  scanError.value = ''
+  showForm.value = false
+}
+
+const focusGunScanner = async () => {
+  scanError.value = ''
+  await nextTick()
+  ticketInputRef.value?.focus()
+  ticketInputRef.value?.select()
+  scannerMessage.value = 'Ready for barcode scanner input.'
+}
+
+const onTicketEnter = () => {
+  if (form.value.ticketNumber) {
+    form.value.ticketNumber = String(form.value.ticketNumber).trim()
+    scannerMessage.value = `Scanned ticket: ${form.value.ticketNumber}`
+  }
+}
+
+const toggleCameraScanner = async () => {
+  scanError.value = ''
+  scannerMessage.value = ''
+
+  if (isCameraOpen.value) {
+    stopCameraScanner()
+    return
+  }
+
+  isCameraOpen.value = true
+  await nextTick()
+
+  try {
+    codeReader = new BrowserMultiFormatReader()
+    controls = await codeReader.decodeFromConstraints(
+      { video: { facingMode: { ideal: 'environment' } } },
+      videoRef.value,
+      (result, err) => {
+        if (result) {
+          form.value.ticketNumber = result.getText().trim()
+          scannerMessage.value = `Camera scanned ticket: ${form.value.ticketNumber}`
+          stopCameraScanner()
+        } else if (err && err.name !== 'NotFoundException') {
+          scanError.value = 'Could not read barcode clearly. Adjust lighting or distance.'
+        }
+      }
+    )
+  } catch (err) {
+    scanError.value = 'Camera unavailable. Allow camera permission and ensure HTTPS or localhost is used.'
+    isCameraOpen.value = false
+  }
+}
+
 const loadUsers = async () => {
   loading.value = true
   errorMsg.value = ''
@@ -55,9 +129,12 @@ const loadUsers = async () => {
 }
 
 const startCreate = () => {
+  stopCameraScanner()
   isEditing.value = false
   alertMsg.value = ''
   errorMsg.value = ''
+  scannerMessage.value = ''
+  scanError.value = ''
   form.value = {
     _id: '',
     firstName: '',
@@ -72,9 +149,12 @@ const startCreate = () => {
 }
 
 const startEdit = (user) => {
+  stopCameraScanner()
   isEditing.value = true
   alertMsg.value = ''
   errorMsg.value = ''
+  scannerMessage.value = ''
+  scanError.value = ''
   form.value = {
     _id: user._id,
     firstName: user.firstName || '',
@@ -89,6 +169,7 @@ const startEdit = (user) => {
 }
 
 const handleSubmit = async () => {
+  stopCameraScanner()
   saving.value = true
   alertMsg.value = ''
   errorMsg.value = ''
@@ -136,6 +217,7 @@ const handleDelete = async (user) => {
 }
 
 onMounted(loadUsers)
+onBeforeUnmount(stopCameraScanner)
 </script>
 
 <template>
@@ -164,7 +246,7 @@ onMounted(loadUsers)
     <div v-if="showForm" class="card mb-4">
       <div class="card-header d-flex justify-content-between align-items-center">
         <strong>{{ isEditing ? 'Edit User' : 'Add New User' }}</strong>
-        <button type="button" class="btn-close" @click="showForm = false"></button>
+        <button type="button" class="btn-close" @click="closeForm"></button>
       </div>
       <div class="card-body">
         <form @submit.prevent="handleSubmit" class="row g-3">
@@ -207,10 +289,48 @@ onMounted(loadUsers)
           </div>
           <div class="col-md-4">
             <label class="form-label">Ticket Number</label>
-            <input v-model="form.ticketNumber" type="text" class="form-control" />
+            <div class="input-group">
+              <input
+                ref="ticketInputRef"
+                v-model="form.ticketNumber"
+                type="text"
+                class="form-control"
+                placeholder="Leave blank or scan"
+                @keydown.enter.prevent="onTicketEnter"
+              />
+              <button
+                type="button"
+                class="btn btn-outline-secondary"
+                title="Focus input for handheld barcode scanner"
+                @click="focusGunScanner"
+              >
+                Gun
+              </button>
+              <button
+                type="button"
+                class="btn btn-outline-primary"
+                title="Scan barcode using camera"
+                @click="toggleCameraScanner"
+              >
+                {{ isCameraOpen ? 'Stop' : 'Camera' }}
+              </button>
+            </div>
+
+            <div v-if="scannerMessage" class="form-text text-success">{{ scannerMessage }}</div>
+            <div v-if="scanError" class="form-text text-danger">{{ scanError }}</div>
+
+            <div v-if="isCameraOpen" class="mt-2 border rounded p-2 bg-light">
+              <video ref="videoRef" class="w-100 rounded" style="max-height: 200px; object-fit: cover;"></video>
+              <div class="d-flex justify-content-between align-items-center mt-2">
+                <small class="text-muted">Hold barcode or QR code in view</small>
+                <button type="button" class="btn btn-sm btn-outline-danger" @click="stopCameraScanner">
+                  Close
+                </button>
+              </div>
+            </div>
           </div>
           <div class="col-12 d-flex justify-content-end gap-2">
-            <button type="button" class="btn btn-outline-secondary" @click="showForm = false">
+            <button type="button" class="btn btn-outline-secondary" @click="closeForm">
               Cancel
             </button>
             <button type="submit" class="btn btn-success" :disabled="saving">
