@@ -298,3 +298,99 @@ onBeforeUnmount(stopCameraScanner)
               </div>
             </div>
           </div>
+          <div class="col-12 d-flex justify-content-end gap-2">
+            <button type="button" class="btn btn-outline-secondary" @click="closeForm">
+              Cancel
+            </button>
+            <button type="submit" class="btn btn-success" :disabled="saving">
+              {{ saving ? 'Saving...' : 'Save Changes' }}
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <!-- Search & Filter -->
+    <div class="row g-2 mb-3">
+      <div class="col-md-8">
+        <input
+          v-model="search"
+          type="text"
+          class="form-control"
+          placeholder="Search by name, email, group, or ticket number..."
+        />
+      </div>
+      <div class="col-md-4">
+        <select v-model="statusFilter" class="form-select">
+          <option value="all">All Statuses</option>
+          <option value="active">Active</option>
+          <option value="inactive">Inactive</option>
+        </select>
+      </div>
+    </div>
+
+    <!-- Users Table -->
+    <div class="table-responsive">
+      <table class="table table-bordered table-hover align-middle">
+        <thead>
+          <tr>
+            <th>Name</th>
+            <th>Email</th>
+            <th>Role</th>
+            <th>Group</th>
+            <th>Status</th>
+            <th>Ticket #</th>
+            <th class="text-end">Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr v-if="loading">
+            <td colspan="7" class="text-center py-4 text-muted">Loading users...</td>
+          </tr>
+          <tr v-else-if="filteredUsers.length === 0">
+            <td colspan="7" class="text-center py-4 text-muted">No users found.</td>
+          </tr>
+          <tr v-for="u in filteredUsers" :key="u._id">
+            <td>{{ u.firstName }} {{ u.lastName }}</td>
+            <td>{{ u.email }}</td>
+            <td>
+              <span :class="['badge', u.userType === 'admin' ? 'bg-warning text-dark' : 'bg-secondary']">
+                {{ u.userType }}
+              </span>
+            </td>
+            <td>
+              <span
+                v-if="u.group"
+                :class="[
+                  'badge',
+                  u.group.startsWith('Red') ? 'bg-danger' : 'bg-warning text-dark'
+                ]"
+              >
+                {{ u.group }}
+              </span>
+              <span v-else class="text-muted">-</span>
+            </td>
+            <td>
+              <span :class="['badge', u.memberStatus === 'active' ? 'bg-success' : 'bg-danger']">
+                {{ u.memberStatus }}
+              </span>
+            </td>
+            <td>{{ u.ticketNumber || '-' }}</td>
+            <td class="text-end">
+              <button class="btn btn-sm btn-outline-primary me-2" @click="startEdit(u)">
+                Edit
+              </button>
+              <button
+                class="btn btn-sm btn-outline-danger"
+                :disabled="u._id === auth.user?._id"
+                @click="handleDelete(u)"
+              >
+                Delete
+              </button>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</template>
