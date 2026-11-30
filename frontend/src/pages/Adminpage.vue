@@ -33,6 +33,7 @@ const form = ref({
   email: '',
   password: '',
   userType: 'user',
+  group: '',
   memberStatus: 'inactive',
   ticketNumber: ''
 })
@@ -43,7 +44,7 @@ const authHeaders = () => ({
 
 const filteredUsers = computed(() => {
   return users.value.filter((u) => {
-    const matchesText = `${u.firstName} ${u.lastName} ${u.email} ${u.ticketNumber || ''}`
+    const matchesText = `${u.firstName} ${u.lastName} ${u.email} ${u.group || ''} ${u.ticketNumber || ''}`
       .toLowerCase()
       .includes(search.value.toLowerCase())
     const matchesStatus = statusFilter.value === 'all' || u.memberStatus === statusFilter.value
@@ -142,6 +143,7 @@ const startCreate = () => {
     email: '',
     password: '',
     userType: 'user',
+    group: '',
     memberStatus: 'inactive',
     ticketNumber: ''
   }
@@ -162,6 +164,7 @@ const startEdit = (user) => {
     email: user.email || '',
     password: '',
     userType: user.userType || 'user',
+    group: user.group || '',
     memberStatus: user.memberStatus || 'inactive',
     ticketNumber: user.ticketNumber || ''
   }
@@ -210,205 +213,4 @@ const handleDelete = async (user) => {
   try {
     await axios.delete(`${API_URL}/api/admin/users/${user._id}`, authHeaders())
     users.value = users.value.filter((u) => u._id !== user._id)
-    alertMsg.value = `Deleted ${user.email}.`
-  } catch (err) {
-    errorMsg.value = err.response?.data?.message || 'Delete failed.'
-  }
-}
-
-onMounted(loadUsers)
-onBeforeUnmount(stopCameraScanner)
-</script>
-
-<template>
-  <div class="container py-4">
-    <!-- Top Header -->
-    <div class="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2">
-      <div>
-        <h3 class="mb-0">Admin - User Management</h3>
-        <small class="text-muted">Manage users, roles, member status, and ticket numbers</small>
-      </div>
-      <div class="d-flex gap-2">
-        <button class="btn btn-outline-secondary btn-sm" @click="auth.setPage('home')">
-          Back to Home
-        </button>
-        <button class="btn btn-primary btn-sm" @click="startCreate">
-          + Add User
-        </button>
-      </div>
-    </div>
-
-    <!-- Alerts -->
-    <div v-if="alertMsg" class="alert alert-success py-2">{{ alertMsg }}</div>
-    <div v-if="errorMsg" class="alert alert-danger py-2">{{ errorMsg }}</div>
-
-    <!-- Create / Edit Form -->
-    <div v-if="showForm" class="card mb-4">
-      <div class="card-header d-flex justify-content-between align-items-center">
-        <strong>{{ isEditing ? 'Edit User' : 'Add New User' }}</strong>
-        <button type="button" class="btn-close" @click="closeForm"></button>
-      </div>
-      <div class="card-body">
-        <form @submit.prevent="handleSubmit" class="row g-3">
-          <div class="col-md-6">
-            <label class="form-label">First Name</label>
-            <input v-model="form.firstName" type="text" class="form-control" required />
-          </div>
-          <div class="col-md-6">
-            <label class="form-label">Last Name</label>
-            <input v-model="form.lastName" type="text" class="form-control" required />
-          </div>
-          <div class="col-md-6">
-            <label class="form-label">Email</label>
-            <input v-model="form.email" type="email" class="form-control" required />
-          </div>
-          <div class="col-md-6">
-            <label class="form-label">
-              Password <small class="text-muted">({{ isEditing ? 'leave blank to keep current' : 'required' }})</small>
-            </label>
-            <input
-              v-model="form.password"
-              type="password"
-              class="form-control"
-              :required="!isEditing"
-            />
-          </div>
-          <div class="col-md-4">
-            <label class="form-label">Role</label>
-            <select v-model="form.userType" class="form-select">
-              <option value="user">user</option>
-              <option value="admin">admin</option>
-            </select>
-          </div>
-          <div class="col-md-4">
-            <label class="form-label">Member Status</label>
-            <select v-model="form.memberStatus" class="form-select">
-              <option value="inactive">inactive</option>
-              <option value="active">active</option>
-            </select>
-          </div>
-          <div class="col-md-4">
-            <label class="form-label">Ticket Number</label>
-            <div class="input-group">
-              <input
-                ref="ticketInputRef"
-                v-model="form.ticketNumber"
-                type="text"
-                class="form-control"
-                placeholder="Leave blank or scan"
-                @keydown.enter.prevent="onTicketEnter"
-              />
-              <button
-                type="button"
-                class="btn btn-outline-secondary"
-                title="Focus input for handheld barcode scanner"
-                @click="focusGunScanner"
-              >
-                Gun
-              </button>
-              <button
-                type="button"
-                class="btn btn-outline-primary"
-                title="Scan barcode using camera"
-                @click="toggleCameraScanner"
-              >
-                {{ isCameraOpen ? 'Stop' : 'Camera' }}
-              </button>
-            </div>
-
-            <div v-if="scannerMessage" class="form-text text-success">{{ scannerMessage }}</div>
-            <div v-if="scanError" class="form-text text-danger">{{ scanError }}</div>
-
-            <div v-if="isCameraOpen" class="mt-2 border rounded p-2 bg-light">
-              <video ref="videoRef" class="w-100 rounded" style="max-height: 200px; object-fit: cover;"></video>
-              <div class="d-flex justify-content-between align-items-center mt-2">
-                <small class="text-muted">Hold barcode or QR code in view</small>
-                <button type="button" class="btn btn-sm btn-outline-danger" @click="stopCameraScanner">
-                  Close
-                </button>
-              </div>
-            </div>
-          </div>
-          <div class="col-12 d-flex justify-content-end gap-2">
-            <button type="button" class="btn btn-outline-secondary" @click="closeForm">
-              Cancel
-            </button>
-            <button type="submit" class="btn btn-success" :disabled="saving">
-              {{ saving ? 'Saving...' : isEditing ? 'Save Changes' : 'Create User' }}
-            </button>
-          </div>
-        </form>
-      </div>
-    </div>
-
-    <!-- Search & Filter -->
-    <div class="row g-2 mb-3">
-      <div class="col-md-8">
-        <input
-          v-model="search"
-          type="text"
-          class="form-control"
-          placeholder="Search by name, email, or ticket number..."
-        />
-      </div>
-      <div class="col-md-4">
-        <select v-model="statusFilter" class="form-select">
-          <option value="all">All Statuses</option>
-          <option value="active">Active</option>
-          <option value="inactive">Inactive</option>
-        </select>
-      </div>
-    </div>
-
-    <!-- Users Table -->
-    <div class="table-responsive">
-      <table class="table table-bordered table-hover align-middle">
-        <thead>
-          <tr>
-            <th>Name</th>
-            <th>Email</th>
-            <th>Role</th>
-            <th>Status</th>
-            <th>Ticket #</th>
-            <th class="text-end">Actions</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr v-if="loading">
-            <td colspan="6" class="text-center py-4 text-muted">Loading users...</td>
-          </tr>
-          <tr v-else-if="filteredUsers.length === 0">
-            <td colspan="6" class="text-center py-4 text-muted">No users found.</td>
-          </tr>
-          <tr v-for="u in filteredUsers" :key="u._id">
-            <td>{{ u.firstName }} {{ u.lastName }}</td>
-            <td>{{ u.email }}</td>
-            <td>
-              <span :class="['badge', u.userType === 'admin' ? 'bg-warning text-dark' : 'bg-secondary']">
-                {{ u.userType }}
-              </span>
-            </td>
-            <td>
-              <span :class="['badge', u.memberStatus === 'active' ? 'bg-success' : 'bg-danger']">
-                {{ u.memberStatus }}
-              </span>
-            </td>
-            <td>{{ u.ticketNumber || '-' }}</td>
-            <td class="text-end">
-              <button class="btn btn-sm btn-outline-primary me-2" @click="startEdit(u)">
-                Edit
-              </button>
-              <button
-                class="btn btn-sm btn-outline-danger"
-                :disabled="u._id === auth.user?._id"
-                @click="handleDelete(u)"
-              >
-                Delete
-              </button>
-            </td>
-          </tr>
-        </tbody>
-      </table>
-    </div>
-  </div>
-</template>
+    alertMsg.value =
