@@ -25,14 +25,11 @@ let codeReader = null
 let controls = null
 
 const showForm = ref(false)
-const isEditing = ref(false)
 const form = ref({
   _id: '',
   firstName: '',
   lastName: '',
   email: '',
-  password: '',
-  userType: 'user',
   group: '',
   memberStatus: 'inactive',
   ticketNumber: ''
@@ -129,30 +126,8 @@ const loadUsers = async () => {
   }
 }
 
-const startCreate = () => {
-  stopCameraScanner()
-  isEditing.value = false
-  alertMsg.value = ''
-  errorMsg.value = ''
-  scannerMessage.value = ''
-  scanError.value = ''
-  form.value = {
-    _id: '',
-    firstName: '',
-    lastName: '',
-    email: '',
-    password: '',
-    userType: 'user',
-    group: '',
-    memberStatus: 'inactive',
-    ticketNumber: ''
-  }
-  showForm.value = true
-}
-
 const startEdit = (user) => {
   stopCameraScanner()
-  isEditing.value = true
   alertMsg.value = ''
   errorMsg.value = ''
   scannerMessage.value = ''
@@ -162,8 +137,6 @@ const startEdit = (user) => {
     firstName: user.firstName || '',
     lastName: user.lastName || '',
     email: user.email || '',
-    password: '',
-    userType: user.userType || 'user',
     group: user.group || '',
     memberStatus: user.memberStatus || 'inactive',
     ticketNumber: user.ticketNumber || ''
@@ -178,32 +151,29 @@ const handleSubmit = async () => {
   errorMsg.value = ''
 
   try {
-    if (isEditing.value) {
-      const payload = {
-        firstName: form.value.firstName,
-        lastName: form.value.lastName,
-        email: form.value.email,
-        group: form.value.group,
-        memberStatus: form.value.memberStatus,
-        ticketNumber: form.value.ticketNumber
-      }
-      const res = await axios.put(
-        `${API_URL}/api/admin/users/${form.value._id}`,
-        payload,
-        headersWithCheck()
-      )
-      const idx = users.value.findIndex((u) => u._id === form.value._id)
-      if (idx !== -1) users.value[idx] = res.data
-
-      if (res.data._id === auth.user?._id) {
-        await auth.refreshUserProfile()
-      }
-      alertMsg.value = `Updated ${res.data.firstName} ${res.data.lastName}.`
-    } else {
-      const res = await axios.post(`${API_URL}/api/admin/users`, form.value, authHeaders())
-      users.value.unshift(res.data)
-      alertMsg.value = `Created ${res.data.firstName} ${res.data.lastName}.`
+    const payload = {
+      firstName: form.value.firstName,
+      lastName: form.value.lastName,
+      email: form.value.email,
+      group: form.value.group,
+      memberStatus: form.value.memberStatus,
+      ticketNumber: form.value.ticketNumber
     }
+
+    const res = await axios.put(
+      `${API_URL}/api/admin/users/${form.value._id}`,
+      payload,
+      authHeaders()
+    )
+
+    const idx = users.value.findIndex((u) => u._id === form.value._id)
+    if (idx !== -1) users.value[idx] = res.data
+
+    if (res.data._id === auth.user?._id) {
+      await auth.refreshUserProfile()
+    }
+
+    alertMsg.value = `Updated ${res.data.firstName} ${res.data.lastName}.`
     showForm.value = false
   } catch (err) {
     errorMsg.value = err.response?.data?.message || 'Save failed.'
@@ -211,8 +181,6 @@ const handleSubmit = async () => {
     saving.value = false
   }
 }
-
-const headersWithCheck = () => authHeaders()
 
 const handleDelete = async (user) => {
   if (!confirm(`Delete ${user.email}?`)) return
@@ -237,14 +205,11 @@ onBeforeUnmount(stopCameraScanner)
     <div class="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2">
       <div>
         <h3 class="mb-0">Admin - User Management</h3>
-        <small class="text-muted">Manage users, roles, groups, member status, and ticket numbers</small>
+        <small class="text-muted">Manage users, groups, member status, and ticket numbers</small>
       </div>
       <div class="d-flex gap-2">
         <button class="btn btn-outline-secondary btn-sm" @click="auth.setPage('home')">
           Back to Home
-        </button>
-        <button class="btn btn-primary btn-sm" @click="startCreate">
-          + Add User
         </button>
       </div>
     </div>
@@ -253,10 +218,10 @@ onBeforeUnmount(stopCameraScanner)
     <div v-if="alertMsg" class="alert alert-success py-2">{{ alertMsg }}</div>
     <div v-if="errorMsg" class="alert alert-danger py-2">{{ errorMsg }}</div>
 
-    <!-- Create / Edit Form -->
+    <!-- Edit User Form -->
     <div v-if="showForm" class="card mb-4">
       <div class="card-header d-flex justify-content-between align-items-center">
-        <strong>{{ isEditing ? 'Edit User' : 'Add New User' }}</strong>
+        <strong>Edit User</strong>
         <button type="button" class="btn-close" @click="closeForm"></button>
       </div>
       <div class="card-body">
@@ -269,29 +234,11 @@ onBeforeUnmount(stopCameraScanner)
             <label class="form-label">Last Name</label>
             <input v-model="form.lastName" type="text" class="form-control" required />
           </div>
-          <div :class="isEditing ? 'col-md-12' : 'col-md-6'">
+          <div class="col-md-12">
             <label class="form-label">Email</label>
             <input v-model="form.email" type="email" class="form-control" required />
           </div>
-          <div v-if="!isEditing" class="col-md-6">
-            <label class="form-label">
-              Password <small class="text-muted">(required)</small>
-            </label>
-            <input
-              v-model="form.password"
-              type="password"
-              class="form-control"
-              required
-            />
-          </div>
-          <div v-if="!isEditing" :class="isEditing ? 'col-md-4' : 'col-md-3'">
-            <label class="form-label">Role</label>
-            <select v-model="form.userType" class="form-select">
-              <option value="user">user</option>
-              <option value="admin">admin</option>
-            </select>
-          </div>
-          <div :class="isEditing ? 'col-md-4' : 'col-md-3'">
+          <div class="col-md-4">
             <label class="form-label">Group</label>
             <select v-model="form.group" class="form-select">
               <option value="">-- None --</option>
@@ -301,14 +248,14 @@ onBeforeUnmount(stopCameraScanner)
               <option value="Yellow Guest">Yellow Guest</option>
             </select>
           </div>
-          <div :class="isEditing ? 'col-md-4' : 'col-md-3'">
+          <div class="col-md-4">
             <label class="form-label">Member Status</label>
             <select v-model="form.memberStatus" class="form-select">
               <option value="inactive">inactive</option>
               <option value="active">active</option>
             </select>
           </div>
-          <div :class="isEditing ? 'col-md-4' : 'col-md-3'">
+          <div class="col-md-4">
             <label class="form-label">Ticket Number</label>
             <div class="input-group">
               <input
@@ -355,7 +302,7 @@ onBeforeUnmount(stopCameraScanner)
               Cancel
             </button>
             <button type="submit" class="btn btn-success" :disabled="saving">
-              {{ saving ? 'Saving...' : isEditing ? 'Save Changes' : 'Create User' }}
+              {{ saving ? 'Saving...' : 'Save Changes' }}
             </button>
           </div>
         </form>
