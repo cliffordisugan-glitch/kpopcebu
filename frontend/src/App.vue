@@ -1,9 +1,11 @@
 <script setup>
 import { onMounted } from 'vue'
 import { useAuthStore } from './stores/auth'
+import Navbar from './components/Navbar.vue'
 import Homepage from './pages/Homepage.vue'
 import Loginpage from './pages/Loginpage.vue'
 import Signuppage from './pages/Signuppage.vue'
+import Adminpage from './pages/Adminpage.vue'
 
 const authStore = useAuthStore()
 
@@ -27,8 +29,13 @@ onMounted(() => {
     </div>
   </Transition>
 
+  <Navbar />
+
+  <Adminpage
+    v-if="authStore.currentPage === 'admin' && authStore.isAdmin"
+  />
   <Homepage
-    v-if="authStore.currentPage === 'home'"
+    v-else-if="authStore.currentPage === 'home'"
     @go-to-login="authStore.setPage('login')"
     @go-to-signup="authStore.setPage('signup')"
     @logout="authStore.logout()"
