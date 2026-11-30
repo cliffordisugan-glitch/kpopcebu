@@ -15,7 +15,16 @@ const statusFilter = ref('all')
 const alertMsg = ref('')
 const errorMsg = ref('')
 
-// Barcode & camera scanner state
+// Search bar barcode & camera scanner state
+const searchInputRef = ref(null)
+const searchVideoRef = ref(null)
+const isSearchCameraOpen = ref(false)
+const searchScannerMessage = ref('')
+const searchScanError = ref('')
+let searchCodeReader = null
+let searchControls = null
+
+// Edit form barcode & camera scanner state
 const ticketInputRef = ref(null)
 const videoRef = ref(null)
 const isCameraOpen = ref(false)
@@ -35,21 +44,150 @@ const form = ref({
   ticketNumber: ''
 })
 
-const authHeaders = () => ({
-  headers: { Authorization: `Bearer ${auth.token}` }
-})
+const authHeaders = () => {
+  const token =
+    auth.token ||
+    auth.accessToken ||
+    localStorage.getItem('token') ||
+    localStorage.getItem('authToken') ||
+    ''
+  return {
+    headers: { Authorization: `Bearer ${token}` }
+  }
+}
 
 const filteredUsers = computed(() => {
   return users.value.filter((u) => {
     if (u.userType === 'admin') return false
     const matchesText = `${u.firstName} ${u.lastName} ${u.email} ${u.group || ''} ${u.ticketNumber || ''}`
       .toLowerCase()
-      .includes(search.value.toLowerCase())
+      .includes(search.value.trim().toLowerCase())
     const matchesStatus = statusFilter.value === 'all' || u.memberStatus === statusFilter.value
     return matchesText && matchesStatus
   })
 })
 
+const escapeCsvCell = (value) => {
+  const str = String(value ?? '')
+  const escaped = str.replace(/"/g, '""')
+  return /[",\n\r]/.test(escaped) ? `"${escaped}"` : escaped
+}
+
+const exportToExcel = () => {
+  errorMsg.value = ''
+  if (filteredUsers.value.length === 0) {
+    errorMsg.value = 'No user rows available to export.'
+    return
+  }
+
+  const headers = [
+    'First Name',
+    'Last Name',
+    'Email',
+    'Role',
+    'Group',
+    'Member Status',
+    'Ticket Number'
+  ]
+
+  const rows = filteredUsers.value.map((u) => [
+    u.firstName || '',
+    u.lastName || '',
+    u.email || '',
+    u.userType || 'user',
+    u.group || '',
+    u.memberStatus || 'inactive',
+    u.ticketNumber || ''
+  ])
+
+  const csvContent = [
+    headers.map(escapeCsvCell).join(','),
+    ...rows.map((row) => row.map(escapeCsvCell).join(','))
+  ].join('\r\n')
+
+  const blob = new Blob(['\uFEFF' + csvContent], { type: 'text/csv;charset=utf-8;' })
+  const url = URL.createObjectURL(blob)
+  const link = document.createElement('a')
+  const dateStamp = new Date().toISOString().slice(0, 10)
+
+  link.href = url
+  link.setAttribute('download', `kpopcebu-users-${dateStamp}.csv`)
+  document.body.appendChild(link)
+  link.click()
+  document.body.removeChild(link)
+  URL.revokeObjectURL(url)
+
+  alertMsg.value = `Exported ${filteredUsers.value.length} user(s) to Excel (.csv).`
+}
+
+// --- Search scanner helpers ---
+const stopSearchCameraScanner = () => {
+  if (searchControls) {
+    searchControls.stop()
+    searchControls = null
+  }
+  searchCodeReader = null
+  isSearchCameraOpen.value = false
+}
+
+const focusSearchGunScanner = async () => {
+  searchScanError.value = ''
+  await nextTick()
+  searchInputRef.value?.focus()
+  searchInputRef.value?.select()
+  searchScannerMessage.value = 'Ready to scan into search.'
+}
+
+const onSearchEnter = () => {
+  search.value = String(search.value || '').trim()
+  if (search.value) {
+    searchScannerMessage.value = `Searching for: ${search.value}`
+  }
+}
+
+const clearSearch = () => {
+  search.value = ''
+  searchScannerMessage.value = ''
+  searchScanError.value = ''
+  searchInputRef.value?.focus()
+}
+
+const toggleSearchCameraScanner = async () => {
+  searchScanError.value = ''
+  searchScannerMessage.value = ''
+
+  if (isSearchCameraOpen.value) {
+    stopSearchCameraScanner()
+    return
+  }
+
+  stopCameraScanner()
+  isSearchCameraOpen.value = true
+  await nextTick()
+
+  try {
+    searchCodeReader = new BrowserMultiFormatReader()
+    searchControls = await searchCodeReader.decodeFromConstraints(
+      { video: { facingMode: { ideal: 'environment' } } },
+      searchVideoRef.value,
+      (result, err) => {
+        if (result) {
+          const code = result.getText().trim()
+          search.value = code
+          searchScannerMessage.value = `Scanned into search: ${code}`
+          stopSearchCameraScanner()
+        } else if (err && err.name !== 'NotFoundException') {
+          searchScanError.value = 'Could not read barcode clearly. Adjust lighting or distance.'
+        }
+      }
+    )
+  } catch (err) {
+    searchScanError.value = 'Camera unavailable. Allow camera permission and ensure HTTPS or localhost is used.'
+    isSearchCameraOpen.value = false
+  }
+}
+
+// --- Edit ticket scanner helpers ---
 const stopCameraScanner = () => {
   if (controls) {
     controls.stop()
@@ -90,6 +228,7 @@ const toggleCameraScanner = async () => {
     return
   }
 
+  stopSearchCameraScanner()
   isCameraOpen.value = true
   await nextTick()
 
@@ -129,6 +268,7 @@ const loadUsers = async () => {
 
 const startEdit = (user) => {
   stopCameraScanner()
+  stopSearchCameraScanner()
   alertMsg.value = ''
   errorMsg.value = ''
   scannerMessage.value = ''
@@ -170,7 +310,7 @@ const handleSubmit = async () => {
     const idx = users.value.findIndex((u) => u._id === form.value._id)
     if (idx !== -1) users.value[idx] = res.data
 
-    if (res.data._id === auth.user?._id) {
+    if (res.data._id === auth.user?._id && typeof auth.refreshUserProfile === 'function') {
       await auth.refreshUserProfile()
     }
 
@@ -197,7 +337,10 @@ const handleDelete = async (user) => {
 }
 
 onMounted(loadUsers)
-onBeforeUnmount(stopCameraScanner)
+onBeforeUnmount(() => {
+  stopCameraScanner()
+  stopSearchCameraScanner()
+})
 </script>
 
 <template>
@@ -209,6 +352,14 @@ onBeforeUnmount(stopCameraScanner)
         <small class="text-muted">Manage users, groups, member status, and ticket numbers</small>
       </div>
       <div class="d-flex gap-2">
+        <button
+          type="button"
+          class="btn btn-success btn-sm"
+          :disabled="loading || filteredUsers.length === 0"
+          @click="exportToExcel"
+        >
+          Export Data
+        </button>
         <button class="btn btn-outline-secondary btn-sm" @click="auth.setPage('home')">
           Back to Home
         </button>
@@ -313,12 +464,54 @@ onBeforeUnmount(stopCameraScanner)
     <!-- Search & Filter -->
     <div class="row g-2 mb-3">
       <div class="col-md-8">
-        <input
-          v-model="search"
-          type="text"
-          class="form-control"
-          placeholder="Search by name, email, group, or ticket number..."
-        />
+        <div class="input-group">
+          <input
+            ref="searchInputRef"
+            v-model="search"
+            type="text"
+            class="form-control"
+            placeholder="Search or scan barcode by name, email, group, or ticket #..."
+            @keydown.enter.prevent="onSearchEnter"
+          />
+          <button
+            v-if="search"
+            type="button"
+            class="btn btn-outline-secondary"
+            title="Clear search"
+            @click="clearSearch"
+          >
+            Clear
+          </button>
+          <button
+            type="button"
+            class="btn btn-outline-secondary"
+            title="Focus search input for handheld barcode scanner"
+            @click="focusSearchGunScanner"
+          >
+            Gun
+          </button>
+          <button
+            type="button"
+            class="btn btn-outline-primary"
+            title="Scan barcode using camera to search"
+            @click="toggleSearchCameraScanner"
+          >
+            {{ isSearchCameraOpen ? 'Stop' : 'Camera' }}
+          </button>
+        </div>
+
+        <div v-if="searchScannerMessage" class="form-text text-success">{{ searchScannerMessage }}</div>
+        <div v-if="searchScanError" class="form-text text-danger">{{ searchScanError }}</div>
+
+        <div v-if="isSearchCameraOpen" class="mt-2 border rounded p-2 bg-light">
+          <video ref="searchVideoRef" class="w-100 rounded" style="max-height: 200px; object-fit: cover;"></video>
+          <div class="d-flex justify-content-between align-items-center mt-2">
+            <small class="text-muted">Hold barcode or QR code in view to filter users</small>
+            <button type="button" class="btn btn-sm btn-outline-danger" @click="stopSearchCameraScanner">
+              Close
+            </button>
+          </div>
+        </div>
       </div>
       <div class="col-md-4">
         <select v-model="statusFilter" class="form-select">
