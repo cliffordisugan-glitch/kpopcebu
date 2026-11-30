@@ -58,49 +58,6 @@ onMounted(() => {
       style="z-index: -1;"
     ></div>
 
-    <!-- Top Navigation Bar -->
-    <nav
-      class="navbar navbar-expand-lg navbar-dark bg-dark bg-opacity-75 border-bottom border-light border-opacity-25 px-3 px-md-5 py-3"
-      style="backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);"
-    >
-      <div class="container-fluid">
-        <a class="navbar-brand fw-bold fs-4 text-white" href="#" @click.prevent>
-          KpopCebu
-        </a>
-
-        <div class="d-flex align-items-center gap-2">
-          <template v-if="user">
-            <span class="badge bg-info text-dark d-none d-sm-inline-block px-3 py-2">
-              {{ fullName }}
-            </span>
-            <button
-              type="button"
-              class="btn btn-outline-light btn-sm px-3"
-              @click="handleLogout"
-            >
-              Log Out
-            </button>
-          </template>
-          <template v-else>
-            <button
-              type="button"
-              class="btn btn-outline-light btn-sm px-3"
-              @click="emit('go-to-login')"
-            >
-              Log In
-            </button>
-            <button
-              type="button"
-              class="btn btn-primary btn-sm px-3"
-              @click="emit('go-to-signup')"
-            >
-              Sign Up
-            </button>
-          </template>
-        </div>
-      </div>
-    </nav>
-
     <!-- Main Hero & Member Pass Section -->
     <main class="container my-auto py-5 px-3">
       <div class="row g-4 align-items-center">
